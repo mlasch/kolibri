@@ -20,6 +20,14 @@ ignore = [
   # can be dropped once the esp-rs crates migrate off it.
   # https://rustsec.org/advisories/RUSTSEC-2024-0436
   "RUSTSEC-2024-0436",
+  # `unsafe-libyaml` is unmaintained (archived upstream). It arrives through
+  # `serde_yaml` behind esp-config's `build` feature, which the esp-rs crates
+  # enable only in their build scripts to parse their config YAML, so none of it
+  # is linked into the firmware. There is no vulnerability and no fixed release;
+  # esp-config 0.9 still uses `serde_yaml`. Drop this once esp-config moves to
+  # another YAML parser.
+  # https://rustsec.org/advisories/RUSTSEC-2024-0449
+  "RUSTSEC-2024-0449",
 ]
 yanked = "deny"
 
