@@ -60,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the Python and the Rust cannot drift apart unnoticed.
 - `boards/README.md`: which layers Embassy makes portable and which it does not,
   and the six steps to add a board.
+- `kolibri_core::sht3x`: a driver for the Sensirion SHT30/31/35 that measures
+  in single shots without clock stretching, so the bus stays free while the
+  sensor converts. It checks both checksums and finds the sensor at `0x44` or
+  `0x45` on its own, since breakouts differ in how they strap the ADDR pin.
 
 ### Changed
 
@@ -86,5 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI gained a `portable core` job that lints `kolibri-core` for the host target,
   and the board build became a matrix with one entry per directory under
   `boards/`.
+- `temperature::Source::read` returns a `Reading` with an optional `Humidity`,
+  and `temperature::LATEST` publishes that instead of a bare `Celsius`.
 
 [Unreleased]: https://github.com/marc/kolibri/commits/main

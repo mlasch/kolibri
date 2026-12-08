@@ -25,6 +25,7 @@ pub mod display;
 pub mod flight;
 pub mod heartbeat;
 pub mod logo;
+pub mod sht3x;
 pub mod storage;
 pub mod temperature;
 pub mod text;

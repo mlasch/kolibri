@@ -178,11 +178,19 @@ fn draw_status<D: Panel>(
     bird: &ImageRaw<'static, BinaryColor>,
     at: Point,
 ) -> Result<(), D::Error> {
+    let reading = temperature::LATEST.try_get();
+
     let mut value = TextBuf::<16>::new();
-    let _ = match temperature::LATEST.try_get() {
-        Some(celsius) => write!(value, "{celsius} \u{00b0}C"),
+    let _ = match reading {
+        Some(reading) => write!(value, "{} \u{00b0}C", reading.temperature),
         None => write!(value, "--.- \u{00b0}C"),
     };
+
+    // Blank for sources without a humidity sensor.
+    let mut humidity = TextBuf::<16>::new();
+    if let Some(rh) = reading.and_then(|reading| reading.humidity) {
+        let _ = write!(humidity, "{rh} %RH");
+    }
 
     let mut status = TextBuf::<24>::new();
     let _ = write!(
@@ -195,8 +203,9 @@ fn draw_status<D: Panel>(
     // Layout, inside the 1 px border:
     //   y  3..33  the bird, x 86..126
     //   y  4..14  "kolibri"
-    //   y 20..40  the reading, at most 8 chars, x 5..85
-    //   y 46..56  source label and uptime
+    //   y 18..38  the temperature, at most 8 chars, x 5..85
+    //   y 38..48  the humidity, if the source has one
+    //   y 51..61  source label and uptime
     // tools/gen-oled-preview.py mirrors these; rerun it after changing them.
     //
     // The bird goes first: its bitmap is opaque, so anything drawn before it
@@ -209,8 +218,9 @@ fn draw_status<D: Panel>(
                 .draw(display)
         })
         .and_then(|()| text(display, "kolibri", Point::new(5, 4), SMALL))
-        .and_then(|()| text(display, value.as_str(), Point::new(5, 20), LARGE))
-        .and_then(|()| text(display, status.as_str(), Point::new(5, 46), SMALL))
+        .and_then(|()| text(display, value.as_str(), Point::new(5, 18), LARGE))
+        .and_then(|()| text(display, humidity.as_str(), Point::new(5, 38), SMALL))
+        .and_then(|()| text(display, status.as_str(), Point::new(5, 51), SMALL))
 }
 
 /// Shows the splash for [`SPLASH_PERIOD`], then flies the bird out to the left
