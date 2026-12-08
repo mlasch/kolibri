@@ -90,6 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI gained a `portable core` job that lints `kolibri-core` for the host target,
   and the board build became a matrix with one entry per directory under
   `boards/`.
+- The XIAO ESP32-C3 reads an SHT31 on the display's I²C bus instead of the
+  on-chip `tsens` sensor, so the screen shows ambient temperature rather than
+  die temperature, plus relative humidity on a line of its own. Both devices
+  share the bus through an `embassy-embedded-hal` `I2cDevice` over a mutex.
 - `temperature::Source::read` returns a `Reading` with an optional `Humidity`,
   and `temperature::LATEST` publishes that instead of a bare `Celsius`.
 

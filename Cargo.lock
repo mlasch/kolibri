@@ -1192,8 +1192,9 @@ dependencies = [
 name = "kolibri-xiao-esp32c3"
 version = "0.1.0"
 dependencies = [
+ "embassy-embedded-hal",
  "embassy-executor",
- "embassy-time",
+ "embassy-sync 0.8.0",
  "esp-backtrace",
  "esp-bootloader-esp-idf",
  "esp-hal",
@@ -1202,6 +1203,7 @@ dependencies = [
  "esp-storage",
  "kolibri-core",
  "log",
+ "static_cell",
 ]
 
 [[package]]

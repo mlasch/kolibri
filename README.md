@@ -18,7 +18,7 @@ LED blinker on `D10`, and a heartbeat that retunes the blink rate through a
 
 ```
 kolibri-core/          portable: task loops, screen, sensor trait, flash storage
-boards/xiao-esp32c3/   chip-specific: esp-hal, entry point, pins, sensor
+boards/xiao-esp32c3/   chip-specific: esp-hal, entry point, pins, sensor choice
 ```
 
 ## Hardware
@@ -34,7 +34,7 @@ also logged over USB serial.
 | Silkscreen | GPIO | Notes |
 |---|---|---|
 | D0–D3 | 2, 3, 4, 5 | ADC. **GPIO2 is a strapping pin.** |
-| D4 / D5 | 6, 7 | I²C SDA / SCL — **SH1106 OLED** |
+| D4 / D5 | 6, 7 | I²C SDA / SCL — **SH1106 OLED** and **SHT31 sensor** |
 | D6 / D7 | 21, 20 | UART TX / RX |
 | D8 / D9 | 8, 9 | SPI SCK / MISO. **Strapping pins** (GPIO9 = BOOT). |
 | D10 | 10 | SPI MOSI — **LED** |
@@ -46,9 +46,27 @@ Avoid GPIO2, 8 and 9 for outputs; driving them at reset can select the wrong boo
 400 kHz. After a two-second splash the hummingbird flies out to the left
 and back in from the right onto the status screen. Every few seconds
 (`display::REST_MIN`..`REST_MAX`) it takes off on a random loop around the
-screen, sometimes off it, and returns to its perch:
+screen, sometimes off it, and returns to its perch.
 
-![Two 128x64 OLED screens: the boot splash with the hummingbird logo, and the status screen showing 41.7 °C](assets/oled-preview.png)
+**Temperature and humidity:** an SHT31 breakout (for example DFRobot's
+"SHT31 Digital Temperature & Humidity Sensor") on the same bus, wired in
+parallel with the OLED:
+
+```
+  SHT31      XIAO ESP32-C3
+  VCC  ────  3V3     (not 5V: the module's pull-ups go to VCC, and the C3's pins are 3.3 V only)
+  GND  ────  GND
+  SDA  ────  D4  (GPIO6)
+  SCL  ────  D5  (GPIO7)
+  ALERT, RST, ADR: leave unconnected
+```
+
+The firmware finds the sensor at `0x44` or `0x45`, whichever its ADDR pin
+selects, and logs which. Without it the screen shows `--.- °C` and the log warns
+every two seconds. With it, the status screen shows the ambient temperature, the
+relative humidity below it, and the source and uptime at the bottom:
+
+![Two 128x64 OLED screens: the boot splash with the hummingbird logo, and the status screen showing 21.7 °C and 45.2 %RH](assets/oled-preview.png)
 
 The image is rendered from the real fonts, bitmaps and coordinates by
 [`tools/gen-oled-preview.py`](tools/gen-oled-preview.py); the bitmaps come from
@@ -96,7 +114,8 @@ INFO - kolibri starting on XIAO ESP32-C3
 INFO - boot #7
 INFO - display on 0x3c
 INFO - display ready
-INFO - chip temperature 41.7 C
+INFO - sht3x on 0x44
+INFO - sht3x temperature 21.7 C, humidity 45.2 %
 INFO - led on
 INFO - heartbeat (uptime 5 s)
 INFO - blink period -> 100 ms
@@ -122,8 +141,8 @@ If `lsusb` shows nothing, try another cable; charge-only cables are common.
 
 | Path | What it is |
 |---|---|
-| [`kolibri-core/src/`](kolibri-core/src/) | Portable crate: `blink`, `heartbeat`, `temperature`, `display`, `storage`, generated `logo` |
-| [`boards/xiao-esp32c3/src/main.rs`](boards/xiao-esp32c3/src/main.rs) | Entry point, pin map, on-chip sensor, tasks |
+| [`kolibri-core/src/`](kolibri-core/src/) | Portable crate: `blink`, `heartbeat`, `temperature`, `sht3x`, `display`, `storage`, generated `logo` |
+| [`boards/xiao-esp32c3/src/main.rs`](boards/xiao-esp32c3/src/main.rs) | Entry point, pin map, shared I²C bus, tasks |
 | [`boards/README.md`](boards/README.md) | How to add a board |
 | [`tools/`](tools/) | Logo/preview generators, settings provisioning, firmware size report |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | fmt, clippy, tests, per-board build, size report, cargo-deny |
@@ -135,11 +154,12 @@ If `lsusb` shows nothing, try another cable; charge-only cables are common.
   `I2C_FREQUENCY`, and the GPIOs passed in `main`.
 - **Timings** are application policy in `kolibri-core`: `blink::PERIOD`,
   `heartbeat::PERIOD`, `display::PERIOD`, `temperature::PERIOD`, etc.
-- **Temperature source:** the on-chip sensor measures the die, typically
-  10–20 °C above the room, hence the `chip` label. For ambient readings, add an
-  I²C sensor (SHT4x, BME280, AHT20) on the same bus, implement
-  `kolibri_core::temperature::Source` for it, and point the board's `Sensor`
-  alias at it. Sharing the bus with the display needs an `embassy_sync` mutex.
+- **Temperature source:** the board's `Sensor` alias names any
+  `kolibri_core::temperature::Source`; it is the SHT31 driver in
+  `kolibri_core::sht3x`. For another I²C part (SHT4x, BME280, AHT20), implement
+  `Source` over a `BusDevice`, which is a handle on the bus the display shares, and
+  point the alias at it. A source without humidity returns `humidity: None` and
+  the screen leaves that line blank.
 - **Dependencies:** the esp-rs crates are a matched set; bump them together.
 
 ## Settings storage

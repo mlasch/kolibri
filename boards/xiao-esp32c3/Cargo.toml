@@ -41,7 +41,9 @@ esp-backtrace = { version = "0.20.0", features = [
 
 # No arch-*/platform-* features: esp-rtos supplies the port.
 embassy-executor = { workspace = true }
-embassy-time     = { workspace = true }
+embassy-sync     = { workspace = true }
+embassy-embedded-hal = { workspace = true }
+static_cell      = { workspace = true }
 
 log = { workspace = true }
 
