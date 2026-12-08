@@ -26,7 +26,7 @@ use esp_storage as _;
 use kolibri_core::{
     display::{Labels, Sh1106I2c},
     storage::Store,
-    temperature::{Celsius, Source},
+    temperature::{Celsius, Reading, Source},
 };
 
 // Emits the esp-idf application descriptor the second-stage bootloader expects.
@@ -69,10 +69,11 @@ impl Source for InternalSensor {
     const WARMUP: Duration = Duration::from_micros(200);
 
     #[allow(clippy::unused_async_trait_impl)]
-    async fn read(&mut self) -> Option<Celsius> {
-        Some(Celsius::from_degrees(
-            self.sensor.get_temperature().to_celsius(),
-        ))
+    async fn read(&mut self) -> Option<Reading> {
+        Some(Reading {
+            temperature: Celsius::from_degrees(self.sensor.get_temperature().to_celsius()),
+            humidity: None,
+        })
     }
 }
 
