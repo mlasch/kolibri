@@ -1,13 +1,15 @@
-//! kolibri on the Seeed Studio XIAO ESP32-C3: HAL setup, pin map and the
-//! on-chip temperature sensor. The tasks are generic loops from [`kolibri_core`].
+//! kolibri on the Seeed Studio XIAO ESP32-C3: HAL setup and pin map. The tasks
+//! are generic loops from [`kolibri_core`].
 //!
-//! SH1106 OLED on `D4`/`D5`, LED (with ~150 Ohm resistor) on `D10`.
+//! SH1106 OLED and SHT31 sensor sharing the I2C bus on `D4`/`D5`, LED (with
+//! ~150 Ohm resistor) on `D10`.
 
 #![no_std]
 #![no_main]
 
+use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_executor::Spawner;
-use embassy_time::Duration;
+use embassy_sync::{blocking_mutex::raw::NoopRawMutex, mutex::Mutex};
 use esp_backtrace as _;
 use esp_bootloader_esp_idf::partitions::{
     self, DataPartitionSubType, FlashStorage, PARTITION_TABLE_MAX_LEN, PartitionType,
@@ -16,18 +18,19 @@ use esp_hal::{
     Async,
     gpio::{Level, Output, OutputConfig},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{FLASH, TSENS},
+    peripherals::FLASH,
     time::Rate,
     timer::timg::TimerGroup,
-    tsens::{Config as TsensConfig, ConfigError, TemperatureSensor},
 };
 // Linked for its `critical-section` feature; see Cargo.toml.
 use esp_storage as _;
 use kolibri_core::{
     display::{Labels, Sh1106I2c},
+    sht3x::Sht3x,
     storage::Store,
-    temperature::{Celsius, Reading, Source},
+    temperature::Source,
 };
+use static_cell::StaticCell;
 
 // Emits the esp-idf application descriptor the second-stage bootloader expects.
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -44,38 +47,21 @@ const LABELS: Labels = Labels {
     source: <Sensor as Source>::LABEL,
 };
 
+/// The one I2C controller, shared by every device on `D4`/`D5`. Both users run
+/// on the same executor, so the mutex never has to mask interrupts.
+type I2cBus = Mutex<NoopRawMutex, I2c<'static, Async>>;
+
+/// Where [`I2cBus`] lives, so the handles on it can be `'static` task arguments.
+static I2C_BUS: StaticCell<I2cBus> = StaticCell::new();
+
+/// One device's handle on [`I2cBus`]; it holds the bus per transfer.
+type BusDevice = I2cDevice<'static, NoopRawMutex, I2c<'static, Async>>;
+
 /// Concrete display type; Embassy tasks cannot take `impl Trait` arguments.
-type Display = Sh1106I2c<I2c<'static, Async>>;
+type Display = Sh1106I2c<BusDevice>;
 
 /// Temperature source; point at another [`Source`] impl to change sensors.
-type Sensor = InternalSensor;
-
-/// The ESP32-C3's on-chip sensor. Measures the die, which runs well above ambient.
-struct InternalSensor {
-    sensor: TemperatureSensor<'static>,
-}
-
-impl InternalSensor {
-    /// Powers the sensor up.
-    fn new(peripheral: TSENS<'static>) -> Result<Self, ConfigError> {
-        Ok(Self {
-            sensor: TemperatureSensor::new(peripheral, TsensConfig::default())?,
-        })
-    }
-}
-
-impl Source for InternalSensor {
-    const LABEL: &'static str = "chip";
-    const WARMUP: Duration = Duration::from_micros(200);
-
-    #[allow(clippy::unused_async_trait_impl)]
-    async fn read(&mut self) -> Option<Reading> {
-        Some(Reading {
-            temperature: Celsius::from_degrees(self.sensor.get_temperature().to_celsius()),
-            humidity: None,
-        })
-    }
-}
+type Sensor = Sht3x<BusDevice>;
 
 /// Settings record capacity; room for an SSID (32) and WPA2 passphrase (63).
 const SETTINGS_CAPACITY: usize = 128;
@@ -179,11 +165,13 @@ async fn main(spawner: Spawner) {
     .with_sda(peripherals.GPIO6)
     .with_scl(peripherals.GPIO7)
     .into_async();
+    let bus: &'static I2cBus = I2C_BUS.init(Mutex::new(i2c));
 
-    let oled: Display = kolibri_core::display::sh1106_i2c(i2c, DISPLAY_ADDRESS);
+    let oled: Display = kolibri_core::display::sh1106_i2c(I2cDevice::new(bus), DISPLAY_ADDRESS);
     log::info!("display on 0x{DISPLAY_ADDRESS:02x}");
 
-    let sensor = Sensor::new(peripherals.TSENS).expect("temperature sensor config rejected");
+    // Its address (0x44 or 0x45) is found on the first read.
+    let sensor: Sensor = Sht3x::new(I2cDevice::new(bus));
 
     // Only fails if a task's pool is already full.
     spawner.spawn(blink(led).expect("blink task pool exhausted"));

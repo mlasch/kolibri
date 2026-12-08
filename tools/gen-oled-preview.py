@@ -32,8 +32,9 @@ COLOUR_ON = (222, 240, 255, 255)
 COLOUR_FRAME = (48, 54, 61, 255)
 
 # The sample values the status screen is drawn with.
-SAMPLE_READING = "41.7 °C"
-SAMPLE_STATUS = "chip  up 42 s"
+SAMPLE_READING = "21.7 °C"
+SAMPLE_HUMIDITY = "45.2 %RH"
+SAMPLE_STATUS = "sht3x  up 42 s"
 
 
 
@@ -160,8 +161,9 @@ def status(small, big, logo_small) -> Canvas:
     canvas.border()
     blit(canvas, logo_small, (86, 3))
     small.draw(canvas, "kolibri", (5, 4))
-    big.draw(canvas, SAMPLE_READING, (5, 20))
-    small.draw(canvas, SAMPLE_STATUS, (5, 46))
+    big.draw(canvas, SAMPLE_READING, (5, 18))
+    small.draw(canvas, SAMPLE_HUMIDITY, (5, 38))
+    small.draw(canvas, SAMPLE_STATUS, (5, 51))
     return canvas
 
 
