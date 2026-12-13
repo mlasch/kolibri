@@ -20,7 +20,7 @@ kolibri-core = { path = "kolibri-core" }
 # No arch/platform features here; each board enables its own.
 embassy-executor = "0.10"
 embassy-time     = "0.5"
-embassy-sync     = "0.8"
+embassy-sync     = "0.9"
 embassy-futures  = "0.1"
 # Shares one I2C bus between the display and the sensor.
 embassy-embedded-hal = { version = "0.6", default-features = false }
